@@ -27,5 +27,8 @@ class Token:
         self.start: int = start
         self.end: int = end
 
+    def __hash__(self) -> int:
+        return hash(hash(self.type) + hash(self.start) + hash(self.end))
+
     def __str__(self):
         return f"Token(type={self.type}, start={self.start}, end={self.end})"

@@ -1,5 +1,5 @@
 import tokenizer
-import codegen
+import parser
 
 example = """
 read> a;
@@ -23,6 +23,6 @@ read> c;
 
 tokenizer = tokenizer.Tokenizer()
 tokens = tokenizer.tokenize(example)
-codegen = codegen.Codegen(tokens, example)
-codegen.translate()
-print(*codegen.get_instructions(), sep='\n')
+parser = parser.Parser(tokens, example)
+ast = parser.parse()
+print(*ast, sep='\n')
