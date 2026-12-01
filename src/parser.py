@@ -1,222 +1,146 @@
-import operator
-from functools import reduce
+from nodes import AssignmentNode, BinaryNode, Expr, IfNode, LoopNode, Stmt, UnaryNode, is_variable
+from primitives import TokType, Token
 
-from primitives import Token, TokType
+PRECEDENCE = {
+    TokType.LPAREN: 0,
+    TokType.RPAREN: 0,
+    TokType.PLUS: 1,
+    TokType.MINUS: 1,
+    TokType.STAR: 2,
+    TokType.SLASH: 2,
+    TokType.UNARY_MINUS: 3,
+}
 
-
-def get_precedence(tok: Token):
-    match tok.type:
-        case TokType.minus | TokType.plus:
-            return 1
-        case TokType.star | TokType.slash:
-            return 2
-        case TokType.lparanthesis | TokType.rparanthesis:
-            return 0
-        case TokType.unary_minus:
-            return 3
-    raise Exception(f'Unexpected token: {tok}')
-
-
-def is_operator(tok: Token):
-    return tok.type in {TokType.plus, TokType.minus, TokType.star, TokType.slash}
-
-
-def is_value(tok: Token):
-    return tok.type == TokType.number or tok.type == TokType.ident
-
-
-def is_expression(tok: Token):
-    return is_operator(tok) or is_value(tok) or tok.type in {
-        TokType.lparanthesis,
-        TokType.rparanthesis}
-
-
-class BinaryNode:
-    def __init__(self, right, left, op):
-        self.right = right
-        self.left = left
-        self.operator = op
-
-    def __str__(self):
-        return f'Bin({self.left} {self.operator} {self.right})'
-
-    def __hash__(self) -> int:
-        return hash(self.left) + hash(self.operator) + hash(self.right)
-
-
-class AssignmentNode:
-    def __init__(self, ident: Token, value: Token):
-        self.ident = ident
-        self.value = value
-
-    def __hash__(self) -> int:
-        return hash(self.ident) + hash(self.value)
-
-
-class LoopNode:
-    def __init__(self, inverted: bool, condition: BinaryNode, body: list[BinaryNode]):
-        self.inverted = inverted
-        self.condition = condition
-        self.body = body
-
-    def __hash__(self) -> int:
-        return hash(self.inverted) + hash(self.condition) + reduce(operator.add, map(hash, self.body))
-
-
-class IfNode:
-    def __init__(self, inverted: bool, condition: BinaryNode, body: list[BinaryNode]):
-        self.condition = condition
-        self.inverted = inverted
-        self.body = body
-
-    def __hash__(self) -> int:
-        return hash(self.condition) + hash(self.inverted) + reduce(operator.add, map(hash, self.body))
-
-
-class UnaryNode:
-    def __init__(self, operator: Token, operand: Token):
-        self.operator = operator
-        self.operand = operand
-
-    def __hash__(self) -> int:
-        return hash(self.operator) + hash(self.operand)
+BINARY_OPERATORS = {TokType.PLUS, TokType.MINUS, TokType.STAR, TokType.SLASH}
+VALUE_TOKENS = {TokType.NUMBER, TokType.IDENT}
 
 
 class Parser:
-    def __init__(self, tokens: list[Token], code: str):
+    def __init__(self, tokens: list[Token]):
         self.tokens = tokens
         self.pos = 0
-        self.code = code
 
-    def peek(self, offset: int = 0) -> Token:
-        return self.tokens[self.pos + offset]
-
-    def has_tokens(self):
+    def has_tokens(self) -> bool:
         return self.pos < len(self.tokens)
 
+    def peek(self, offset: int = 0) -> Token | None:
+        idx = self.pos + offset
+        return self.tokens[idx] if idx < len(self.tokens) else None
+
     def take(self) -> Token:
-        val = self.peek()
+        if not self.has_tokens():
+            raise SyntaxError("Unexpected end of input")
+        tok = self.tokens[self.pos]
         self.pos += 1
-        return val
+        return tok
 
-    def tok_value(self, tok: Token) -> str:
-        return self.code[tok.start:tok.end]
+    def expect_take(self, tok_type: TokType) -> Token:
+        tok = self.peek()
+        if tok is None:
+            raise SyntaxError(f"Expected {tok_type.name}, found EOF")
+        if tok.type != tok_type:
+            raise SyntaxError(f"Expected {tok_type.name}, got {tok.type.name} ({tok.value!r})")
+        return self.take()
 
-    def expect(self, tok_type: TokType):
-        if self.peek().type != tok_type:
-            raise Exception(f'Expected {tok_type}, got {self.peek().type}')
-
-    def expect_take(self, tok_type: TokType):
-        if self.peek().type != tok_type:
-            raise Exception(f'Expected {tok_type}, got {self.peek().type}')
-        self.take()
-
-    def parse_condition(self):
-        self.expect_take(TokType.lsquare_brace)
-        expr = self.parse_expression()
-        self.expect_take(TokType.rsquare_brace)
-        return expr
-
-    def parse_body(self):
-        self.expect_take(TokType.lcurly_brace)
-        stmts = []
-        while self.peek().type != TokType.rcurly_brace:
+    def parse(self) -> list[Stmt]:
+        stmts: list[Stmt] = []
+        while self.has_tokens():
             stmts.append(self.parse_stmt())
-        self.expect_take(TokType.rcurly_brace)
         return stmts
 
-    def parse_loop(self, ident: Token):
-        cond = self.parse_condition()
-        body = self.parse_body()
-        return LoopNode(self.tok_value(ident) == "whilenot", cond, body)
+    def parse_condition(self) -> Expr:
+        self.expect_take(TokType.LBRACKET)
+        expr = self.parse_expression()
+        self.expect_take(TokType.RBRACKET)
+        return expr
 
-    def parse_if(self, ident: Token):
-        cond = self.parse_condition()
-        body = self.parse_body()
-        return IfNode(self.tok_value(ident) == "ifnot", cond, body)
+    def parse_body(self) -> list[Stmt]:
+        self.expect_take(TokType.LBRACE)
+        stmts: list[Stmt] = []
+        while (tok := self.peek()) is not None and tok.type != TokType.RBRACE:
+            stmts.append(self.parse_stmt())
+        self.expect_take(TokType.RBRACE)
+        return stmts
 
-    def parse_stmt(self):
-        self.expect(TokType.ident)
-        tok = self.take()
-        tok_value = self.tok_value(tok)
-        if tok_value in {'write', 'read'}:
-            self.expect_take(TokType.rangle_brace)
-            literal = self.take()
-            self.expect_take(TokType.semicolon)
-            return UnaryNode(tok, literal)
-        elif tok_value == 'if' or tok_value == 'ifnot':
-            return self.parse_if(tok)
-        elif tok_value == 'while' or tok_value == 'whilenot':
-            return self.parse_loop(tok)
-        elif self.take().type == TokType.equal:
+    def parse_stmt(self) -> Stmt:
+        keyword = self.expect_take(TokType.IDENT).value
+
+        if keyword in {"read", "write"}:
+            self.expect_take(TokType.RANGLE)
+            operand_tok = self.take()
+            if operand_tok.type != TokType.IDENT and not (
+                keyword == "write" and operand_tok.type == TokType.NUMBER
+            ):
+                raise SyntaxError(f"Invalid operand {operand_tok.value} for {keyword}>")
+            self.expect_take(TokType.SEMICOLON)
+            return UnaryNode(keyword, operand_tok.value)
+
+        if keyword in {"if", "ifnot"}:
+            return IfNode(keyword == "ifnot", self.parse_condition(), self.parse_body())
+
+        if keyword in {"while", "whilenot"}:
+            return LoopNode(keyword == "whilenot", self.parse_condition(), self.parse_body())
+
+        if self.peek() and self.peek().type == TokType.EQUAL:
+            self.take()
             expr = self.parse_expression()
-            self.expect_take(TokType.semicolon)
-            return AssignmentNode(tok, expr)
-        else:
-            raise Exception("Expected keyword, got " + str(self.take().type))
+            self.expect_take(TokType.SEMICOLON)
+            return AssignmentNode(keyword, expr)
 
-    def parse(self):
-        nodes = []
-        while self.has_tokens():
-            node = self.parse_stmt()
-            nodes.append(node)
-        return nodes
+        raise SyntaxError(f"Unexpected token after {keyword!r}: {self.peek()}")
 
-    def parse_expression(self):
-        operators = []
-        operands = []
+    def parse_expression(self) -> Expr:
+        operators: list[Token] = []
+        operands: list[Expr] = []
 
-        def negate(s):
-            return s[1:] if s.startswith("-") else "-" + s
-
-        def pop_operand():
+        def pop_operand() -> Expr:
             if not operands:
-                raise Exception("Syntax error: missing operand")
+                raise SyntaxError("Missing operand in expression")
             return operands.pop()
 
-        def apply_operator():
-            op_tok = operators.pop()
+        def negate(expr: Expr) -> Expr:
+            if isinstance(expr, str) and not is_variable(expr):
+                return expr[1:] if expr.startswith("-") else f"-{expr}"
+            return BinaryNode("0", expr, TokType.MINUS)
 
-            if op_tok.type == TokType.unary_minus:
+        def apply_operator() -> None:
+            op_tok = operators.pop()
+            if op_tok.type == TokType.UNARY_MINUS:
                 operands.append(negate(pop_operand()))
                 return
-
             right = pop_operand()
             left = pop_operand()
-            operands.append(BinaryNode(right, left, op_tok))
+            operands.append(BinaryNode(left, right, op_tok.type))
 
-        while self.has_tokens():
-            tok = self.peek()
-
-            if is_value(tok):
-                operands.append(self.tok_value(self.take()))
-            elif tok.type == TokType.unary_minus:
+        while (tok := self.peek()) is not None:
+            if tok.type in VALUE_TOKENS:
+                operands.append(self.take().value)
+            elif tok.type in {TokType.UNARY_MINUS, TokType.LPAREN}:
                 operators.append(self.take())
-            elif tok.type == TokType.lparanthesis:
-                operators.append(self.take())
-            elif tok.type == TokType.rparanthesis:
+            elif tok.type == TokType.RPAREN:
                 self.take()
-                while operators and operators[-1].type != TokType.lparanthesis:
+                while operators and operators[-1].type != TokType.LPAREN:
                     apply_operator()
                 if not operators:
-                    raise Exception("Mismatched parentheses: missing '('")
+                    raise SyntaxError("Mismatched parentheses: missing '('")
                 operators.pop()
-            elif is_operator(tok):
-                prec = get_precedence(tok)
-                while (operators
-                       and operators[-1].type != TokType.lparanthesis
-                       and get_precedence(operators[-1]) >= prec):
+            elif tok.type in BINARY_OPERATORS:
+                prec = PRECEDENCE[tok.type]
+                while (
+                    operators
+                    and operators[-1].type != TokType.LPAREN
+                    and PRECEDENCE[operators[-1].type] >= prec
+                ):
                     apply_operator()
                 operators.append(self.take())
             else:
                 break
 
         while operators:
-            if len(operators) == 1:
-                break
-            if operators[-1].type == TokType.lparanthesis:
-                raise Exception("Mismatched parentheses: missing ')'")
+            if operators[-1].type == TokType.LPAREN:
+                raise SyntaxError("Mismatched parentheses: missing ')'")
             apply_operator()
-        apply_operator()
 
-        return pop_operand()
+        if len(operands) != 1:
+            raise SyntaxError("Invalid expression: leftover operands")
+        return operands[0]

@@ -1,63 +1,60 @@
 from primitives import TokType, Token
 
-alphabet_lowercase = 'qwertyuiopasdfghjklzxcvbnm'
-alphabet_uppercase = alphabet_lowercase.upper()
-alphabet = alphabet_lowercase + alphabet_uppercase
-numbers = '0123456789'
+SINGLE_CHAR_TOKENS = {
+    "(": TokType.LPAREN,
+    ")": TokType.RPAREN,
+    "[": TokType.LBRACKET,
+    "]": TokType.RBRACKET,
+    "{": TokType.LBRACE,
+    "}": TokType.RBRACE,
+    ">": TokType.RANGLE,
+    "=": TokType.EQUAL,
+    ";": TokType.SEMICOLON,
+    "*": TokType.STAR,
+    "/": TokType.SLASH,
+    "-": TokType.MINUS,
+    "+": TokType.PLUS,
+}
+
+VALUE_ENDING_TOKENS = {
+    TokType.IDENT,
+    TokType.NUMBER,
+    TokType.RPAREN,
+    TokType.RBRACKET,
+}
 
 
-def state_from_char(char: str):
-    return {
-        '(': TokType.lparanthesis,
-        ')': TokType.rparanthesis,
-        '[': TokType.lsquare_brace,
-        ']': TokType.rsquare_brace,
-        '{': TokType.lcurly_brace,
-        '}': TokType.rcurly_brace,
-        '>': TokType.rangle_brace,
-        '=': TokType.equal,
-        ';': TokType.semicolon,
-        '*': TokType.star,
-        '/': TokType.slash,
-        '-': TokType.minus,
-        '+': TokType.plus,
-    }.get(char)
+def tokenize(source: str) -> list[Token]:
+    tokens: list[Token] = []
+    pos = 0
+    n = len(source)
 
+    while pos < n:
+        ch = source[pos]
 
-class Tokenizer:
-    def __init__(self):
-        self.tokens: list[Token] = []
-        self.pos: int = 0
-        self.base: int = 0
-        self.state = TokType.unknown
-
-    def emit(self):
-        self.tokens.append(Token(self.state, self.base, self.pos))
-        self.base = self.pos
-
-    def tokenize(self, source: str) -> list[Token]:
-        while self.pos < len(source):
-            if source[self.pos] in numbers + '.':
-                while source[self.pos] in numbers + '.':
-                    self.pos += 1
-                self.state = TokType.number
-                self.emit()
-            elif source[self.pos] in alphabet + numbers + '.':
-                while source[self.pos] in alphabet + numbers + '.':
-                    self.pos += 1
-                self.state = TokType.ident
-                self.emit()
-            elif source[self.pos] in ';=[]{}()>*/+-':
-                if source[self.pos] == '-' and self.state != TokType.ident and self.state != TokType.number:
-                    self.state = TokType.unary_minus
-                else:
-                    self.state = state_from_char(source[self.pos])
-                self.pos += 1
-                self.emit()
-            elif source[self.pos] in ' \r\n':
-                self.base += 1
-                self.pos += 1
+        if ch.isspace():
+            pos += 1
+        elif ch.isdigit() or (ch == "." and pos + 1 < n and source[pos + 1].isdigit()):
+            start = pos
+            while pos < n and (source[pos].isdigit() or source[pos] == "."):
+                pos += 1
+            lexeme = source[start:pos]
+            if lexeme.count(".") > 1:
+                raise SyntaxError(f"Invalid number literal {lexeme} at position {start}")
+            tokens.append(Token(TokType.NUMBER, lexeme))
+        elif ch.isalpha() or ch == "_":
+            start = pos
+            while pos < n and (source[pos].isalnum() or source[pos] == "_"):
+                pos += 1
+            tokens.append(Token(TokType.IDENT, source[start:pos]))
+        elif ch in SINGLE_CHAR_TOKENS:
+            if ch == "-" and (not tokens or tokens[-1].type not in VALUE_ENDING_TOKENS):
+                tok_type = TokType.UNARY_MINUS
             else:
-                self.state = TokType.unknown
-                self.pos += 1
-        return self.tokens
+                tok_type = SINGLE_CHAR_TOKENS[ch]
+            tokens.append(Token(tok_type, ch))
+            pos += 1
+        else:
+            raise SyntaxError(f"Unexpected character {ch} at position {pos}")
+
+    return tokens

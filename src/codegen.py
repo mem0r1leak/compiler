@@ -1,47 +1,98 @@
-from parser import AssignmentNode, BinaryNode
-from primitives import *
+from nodes import (
+    AssignmentNode,
+    BinaryNode,
+    Expr,
+    IfNode,
+    LoopNode,
+    Stmt,
+    UnaryNode,
+    get_variables,
+)
+from primitives import TokType
 
-
-def translate_opcode(operator: TokType):
-    return {TokType.plus: "add", TokType.minus: "sub", TokType.star: "mul", TokType.slash: "div"}[operator]
+OPCODES = {
+    TokType.PLUS: "ADD",
+    TokType.MINUS: "SUB",
+    TokType.STAR: "MUL",
+    TokType.SLASH: "DIV",
+}
 
 
 class Instruction:
     def __init__(self, opcode: str, *args):
         self.opcode = opcode
-        self.args = [*args]
+        self.args = list(args)
 
-    def __str__(self):
-        return f'{self.opcode} {' '.join(map(str, self.args))}'
+    def __str__(self) -> str:
+        return f"{self.opcode} {' '.join(map(str, self.args))}"
 
 
 class Codegen:
-    def __init__(self, code: str, ast: list):
-        self.code = code
+    def __init__(self, ast: list[Stmt]):
         self.ast = ast
-        self.instructions = []
+        self.instructions: list[Instruction] = []
+        self.var_counter = 0
 
-    def tok_value(self, tok: Token) -> str:
-        return self.code[tok.start:tok.end]
+    def next_temp(self) -> str:
+        name = f"__000v{self.var_counter}"
+        self.var_counter += 1
+        return name
 
-    def translate(self):
-        while len(self.ast) > 0:
-            self.translate_stmt(self.ast.pop(0))
+    def translate(self) -> list[Instruction]:
+        for stmt in self.ast:
+            self.translate_stmt(stmt)
+        return self.instructions
 
-    def translate_expr(self, node, variable):
-        if not isinstance(node, BinaryNode):
-            raise Exception(f'Expected BinaryNode, got {type(node)}')
-        opcode = translate_opcode(node.operator)
-        if isinstance(node.left, Token) and isinstance(node.right, Token):
-            self.instructions.append(Instruction(opcode, node.left, node.right, variable))
-            return
-        self.translate_expr(node.left, variable)
-        self.translate_expr(node.right, variable)
+    def eval_expr(self, node: Expr) -> str:
+        if isinstance(node, str):
+            return node
+        dest = self.next_temp()
+        self.emit_binary(node, dest)
+        return dest
 
-    def translate_assignment(self, node) -> list[Instruction]:
-        res = node.ident
-        return self.translate_expr(node.value, res)
+    def emit_binary(self, node: BinaryNode, dest: str) -> None:
+        left = node.left
+        right = node.right
 
-    def translate_stmt(self, node) -> Instruction:
-        if isinstance(node, AssignmentNode):
-            return self.translate_assignment()
+        if isinstance(left, BinaryNode):
+            can_reuse_dest = not isinstance(right, BinaryNode) and dest not in get_variables(right)
+            left_dest = dest if can_reuse_dest else self.next_temp()
+            self.emit_binary(left, left_dest)
+            left = left_dest
+
+        if isinstance(right, BinaryNode):
+            can_reuse_dest = isinstance(node.left, BinaryNode) or dest not in get_variables(left)
+            right_dest = dest if can_reuse_dest else self.next_temp()
+            self.emit_binary(right, right_dest)
+            right = right_dest
+
+        self.instructions.append(Instruction(OPCODES[node.op], left, right, dest))
+
+    def translate_branch(self, node: IfNode | LoopNode, extra_jump: int = 0) -> None:
+        cond = self.eval_expr(node.condition)
+        opcode = "GOTOIF" if node.inverted else "GOTOIFNOT"
+        jump = Instruction(opcode, cond, 0)
+        self.instructions.append(jump)
+        for stmt in node.body:
+            self.translate_stmt(stmt)
+        jump.args[1] = len(self.instructions) + extra_jump
+
+    def translate_loop(self, node: LoopNode) -> None:
+        start_pos = len(self.instructions)
+        self.translate_branch(node, extra_jump=1)
+        self.instructions.append(Instruction("GOTO", start_pos))
+
+    def translate_stmt(self, stmt: Stmt) -> None:
+        if isinstance(stmt, AssignmentNode):
+            if isinstance(stmt.value, str):
+                self.instructions.append(Instruction("COPY", stmt.value, stmt.name))
+            else:
+                self.emit_binary(stmt.value, stmt.name)
+        elif isinstance(stmt, IfNode):
+            self.translate_branch(stmt)
+        elif isinstance(stmt, LoopNode):
+            self.translate_loop(stmt)
+        elif isinstance(stmt, UnaryNode):
+            self.instructions.append(Instruction(stmt.op.upper(), stmt.operand))
+        else:
+            raise TypeError(f"Unsupported statement: {type(stmt).__name__}")

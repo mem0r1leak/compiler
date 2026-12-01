@@ -1,0 +1,55 @@
+COPY 1 a
+COPY 1 b
+COPY -5 c
+MUL 4 a __000v1
+MUL __000v1 c __000v1
+MUL b b __000v0
+SUB __000v1 __000v0 __000v0
+GOTOIFNOT __000v0 9
+WRITE __коренів_нема__
+MUL 4 a __000v3
+MUL __000v3 c __000v3
+MUL b b __000v2
+SUB __000v3 __000v2 __000v2
+GOTOIF __000v2 23
+MUL b b __000v5
+MUL 4 a __000v4
+MUL __000v4 c __000v4
+SUB __000v5 __000v4 __000v4
+GOTOIF __000v4 23
+SUB 0 b __000v6
+MUL a 2 x0
+DIV __000v6 x0 x0
+WRITE x0
+MUL b b __000v8
+MUL 4 a __000v7
+MUL __000v7 c __000v7
+SUB __000v8 __000v7 __000v7
+GOTOIFNOT __000v7 55
+MUL 2 a xn
+DIV b xn xn
+SUB 1 xn xn
+COPY 13 j
+GOTOIFNOT j 50
+MUL a xn __000v9
+MUL __000v9 xn __000v9
+MUL b xn num
+ADD __000v9 num num
+ADD num c num
+MUL a xn __000v12
+MUL __000v12 xn __000v12
+MUL b xn __000v11
+ADD __000v12 __000v11 __000v11
+ADD __000v11 c __000v11
+MUL 2 a __000v10
+MUL __000v10 xn __000v10
+ADD __000v10 b __000v10
+DIV __000v11 __000v10 __000v10
+SUB xn __000v10 xn
+SUB j 1 j
+GOTO 32
+WRITE xn
+SUB 0 b x2
+DIV x2 a x2
+SUB x2 xn x2
+WRITE x2
