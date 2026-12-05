@@ -1,0 +1,4 @@
+COPY 5 a#1
+COPY 6 a#2
+WRITE a#1
+WRITE a#2

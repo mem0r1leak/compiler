@@ -23,7 +23,6 @@ VALUE_ENDING_TOKENS = {
     TokType.RBRACKET,
 }
 
-
 def tokenize(source: str) -> list[Token]:
     tokens: list[Token] = []
     pos = 0
@@ -44,7 +43,7 @@ def tokenize(source: str) -> list[Token]:
             tokens.append(Token(TokType.NUMBER, lexeme))
         elif ch.isalpha() or ch == "_":
             start = pos
-            while pos < n and (source[pos].isalnum() or source[pos] == "_"):
+            while pos < n and (source[pos].isalnum() or source[pos] == "_" or source[pos] == '#'):
                 pos += 1
             tokens.append(Token(TokType.IDENT, source[start:pos]))
         elif ch in SINGLE_CHAR_TOKENS:

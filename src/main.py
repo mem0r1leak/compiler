@@ -45,6 +45,14 @@ if [b*b-4*a*c] {
 }
 """
 
+ex2 = """
+a#1 = 5;
+a#2 = 6;
+write> a#1;
+i = 2;
+write> a#i;
+"""
+
 
 def compile_source(source: str) -> list[Instruction]:
     tokens = tokenize(source)
@@ -54,7 +62,7 @@ def compile_source(source: str) -> list[Instruction]:
 
 
 def main() -> None:
-    instructions = compile_source(example2)
+    instructions = compile_source(ex2)
     with open("out.ff", "w") as f:
         for inst in instructions:
             f.write(f"{inst}\n")

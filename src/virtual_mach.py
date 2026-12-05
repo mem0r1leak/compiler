@@ -1,4 +1,5 @@
 import operator
+from email.policy import default
 
 from codegen import Instruction
 
@@ -26,12 +27,19 @@ class Executor:
             self.ip = self.step()
 
     def get_value(self, operand: str) -> float:
+        a = operand.split('#')
+        if len(a) == 2:
+            b = f'{a[0]}#{int(self.get_value(a[1]))}'
+            if b in self.variables:
+                return self.variables[b]
+            else:
+                raise Exception(f"Variable: {a[0]}#{a[1]} does not exist")
         if operand.startswith("__") and operand.endswith("__"):
             return operand.lstrip("__").rstrip("__")
         try:
-            return float(operand)
+            return float(a[0])
         except:
-            if operand in self.variables:
+            if a[0] in self.variables:
                 return self.variables[operand]
             else:
                 raise ValueError(f"Using undefined variable: {operand}")

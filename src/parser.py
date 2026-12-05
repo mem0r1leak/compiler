@@ -87,7 +87,7 @@ class Parser:
             self.expect_take(TokType.SEMICOLON)
             return AssignmentNode(keyword, expr)
 
-        raise SyntaxError(f"Unexpected token after {keyword!r}: {self.peek()}")
+        raise SyntaxError(f"Unexpected token after {keyword}: {self.peek()}")
 
     def parse_expression(self) -> Expr:
         operators: list[Token] = []
